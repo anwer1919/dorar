@@ -111,7 +111,7 @@
     carousel.innerHTML = cats.map((c, i) => {
       const count = state.products.filter(p => p.category === c).length;
       return `
-      <div class="cat-slide" data-cat="${c}" style="animation-delay:${i * 60}ms">
+      <div class="cat-slide" data-tilt data-cat="${c}" style="animation-delay:${i * 60}ms">
         <img src="${catImage(c)}" alt="${esc(c)}" loading="lazy">
         <span class="cat-count">${count} منتج</span>
         <span class="cat-slide-name">${esc(c)}</span>
@@ -196,7 +196,7 @@
         <span class="badge">${esc(p.category)}</span>
         <span class="detail-count">${catProducts.length} منتجات في هذه الفئة</span>
       </div>
-      <div class="detail-media">
+      <div class="detail-media" data-tilt>
         <img class="detail-img" src="${prodImg}" onerror="imgChain(this, ['${catImg}'])" alt="${esc(p.name)}">
       </div>
       <h3 class="detail-name">${esc(p.name)}</h3>
@@ -214,7 +214,7 @@
       <!-- كاروسيل الأحجام: سحب يمين/يسار -->
       <div class="sizes-carousel" aria-label="أحجام ${esc(p.name)}">
         ${p.sizes.map((s, i) => `
-          <div class="size-card" style="--i:${i}">
+          <div class="size-card" data-tilt style="--i:${i}">
             <div class="size-media">
               <img loading="lazy" alt="${esc(p.name)} — ${esc(s.size)}"
                    src="${sizeImgFor(p, s, i)}"
@@ -342,7 +342,7 @@
       const s = document.createElement('span');
       const size = 3 + Math.random() * 7;
       s.style.cssText = `left:${Math.random() * 100}%;width:${size}px;height:${size}px;
-        animation-duration:${7 + Math.random() * 10}s;animation-delay:${Math.random() * 9}s;`;
+        --z:${Math.round(Math.random() * 360 - 180)}px;animation-duration:${7 + Math.random() * 10}s;animation-delay:${Math.random() * 9}s;`;
       box.appendChild(s);
     }
   }
@@ -359,6 +359,7 @@
     entries.forEach(en => en.isIntersecting && en.target.classList.add('inview')),
     { threshold: 0.12 });
   $$('.fade-section').forEach(el => io.observe(el));
+  $$('.about-frame, .contact-card, .detail-media').forEach(el => el.dataset.tilt = '');
 
   /* ── روابط التواصل ── */
   const waHref = `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(`السلام عليكم، أرغب في الاستفسار عن منتجات ${CONFIG.brand}`)}`;
@@ -366,6 +367,115 @@
   ['#phoneFloat', '#phoneLink'].forEach(s => $(s).href = `tel:${CONFIG.phone}`);
   $('#year').textContent = new Date().getFullYear();
   $('#devWa').href = `https://wa.me/${CONFIG.devWhatsapp}?text=${encodeURIComponent(`السلام عليكم، بخصوص تطوير موقع ${CONFIG.brand}`)}`;
+
+
+  /* ═══════════ 3D ═══════════ */
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  /* ميلان ثلاثي الأبعاد مع الماوس (الأجهزة اللي فيها ماوس فقط) */
+  if (!reduce) {
+    let tiltEl = null;
+    const reset = el => { el.style.setProperty('--rx', '0deg'); el.style.setProperty('--ry', '0deg'); el.style.setProperty('--gx', '50%'); el.style.setProperty('--gy', '50%'); };
+    document.addEventListener('pointermove', e => {
+      if (e.pointerType !== 'mouse') return;
+      const el = e.target.closest('[data-tilt]');
+      if (tiltEl && tiltEl !== el) reset(tiltEl);
+      tiltEl = el;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      el.style.setProperty('--ry', ((x - .5) * 16).toFixed(2) + 'deg');
+      el.style.setProperty('--rx', ((.5 - y) * 16).toFixed(2) + 'deg');
+      el.style.setProperty('--gx', (x * 100).toFixed(1) + '%');
+      el.style.setProperty('--gy', (y * 100).toFixed(1) + '%');
+    }, { passive: true });
+    document.addEventListener('pointerleave', () => { if (tiltEl) reset(tiltEl); tiltEl = null; }, true);
+
+    /* حركة الهيرو مع الماوس */
+    const hero = $('.hero'), heroC = $('.hero-content');
+    hero.addEventListener('pointermove', e => {
+      if (e.pointerType !== 'mouse') return;
+      const r = hero.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+      heroC.style.setProperty('--hry', (x * 14).toFixed(2) + 'deg');
+      heroC.style.setProperty('--hrx', (-y * 10).toFixed(2) + 'deg');
+    });
+    hero.addEventListener('pointerleave', () => { heroC.style.setProperty('--hry', '0deg'); heroC.style.setProperty('--hrx', '0deg'); });
+  }
+
+  /* دوران الكروت حسب مكانها أثناء السحب (كاروسيل الأقسام والأحجام) */
+  let rafId = 0;
+  function spin3d(box) {
+    const slides = box.querySelectorAll('.cat-slide, .size-card');
+    const br = box.getBoundingClientRect(), mid = br.left + br.width / 2;
+    slides.forEach(s => {
+      const r = s.getBoundingClientRect();
+      const d = (r.left + r.width / 2 - mid) / r.width;
+      s.style.setProperty('--sr', clamp(d * -26, -40, 40).toFixed(1) + 'deg');
+      s.style.setProperty('--sz', (-Math.min(Math.abs(d), 2) * 50).toFixed(0) + 'px');
+    });
+  }
+  const queue3d = box => { if (reduce || rafId) return; rafId = requestAnimationFrame(() => { rafId = 0; spin3d(box); }); };
+  carousel.addEventListener('scroll', () => queue3d(carousel), { passive: true });
+  detailBox.addEventListener('scroll', e => {
+    if (e.target.classList?.contains('sizes-carousel')) queue3d(e.target);
+  }, { passive: true, capture: true });
+  new MutationObserver(() => {
+    if (reduce) return;
+    requestAnimationFrame(() => { spin3d(carousel); const sc = detailBox.querySelector('.sizes-carousel'); if (sc) spin3d(sc); });
+  }).observe(document.body, { childList: true, subtree: true });
+  addEventListener('resize', () => { if (!reduce) spin3d(carousel); });
+
+  /* ── المعرض: Coverflow ثلاثي الأبعاد ── */
+  const cfStage = $('#cfStage'), cfItems = $$('.cf-item'), lb = $('#lightbox');
+  let cfIdx = 0, cfTimer = null;
+  function cfRender() {
+    const n = cfItems.length;
+    cfItems.forEach((el, i) => {
+      let d = i - cfIdx;
+      if (d > n / 2) d -= n;
+      if (d < -n / 2) d += n;
+      const a = Math.abs(d);
+      el.style.transform = `translate(-50%,-50%) translateX(${d * 62}%) translateZ(${-a * 190}px) rotateY(${d * -40}deg) scale(${a ? 1 : 1.05})`;
+      el.style.zIndex = 10 - a;
+      el.style.opacity = a > 2 ? 0 : 1 - a * .2;
+      el.style.pointerEvents = a > 2 ? 'none' : 'auto';
+      el.classList.toggle('active', d === 0);
+    });
+  }
+  const cfGo = d => { cfIdx = (cfIdx + d + cfItems.length) % cfItems.length; cfRender(); };
+  const cfAuto = () => { clearInterval(cfTimer); if (!reduce) cfTimer = setInterval(() => { if (lb.hidden) cfGo(1); }, 4500); };
+  $('#cfNext').addEventListener('click', () => { cfGo(1); cfAuto(); });
+  $('#cfPrev').addEventListener('click', () => { cfGo(-1); cfAuto(); });
+
+  let dragX = null, moved = false;
+  cfStage.addEventListener('pointerdown', e => { dragX = e.clientX; moved = false; clearInterval(cfTimer); });
+  cfStage.addEventListener('pointerup', e => {
+    if (dragX === null) return;
+    const dx = e.clientX - dragX; dragX = null;
+    if (Math.abs(dx) > 40) { moved = true; cfGo(dx < 0 ? 1 : -1); }
+    cfAuto();
+  });
+  cfStage.addEventListener('click', e => {
+    if (moved) { moved = false; return; }
+    const it = e.target.closest('.cf-item');
+    if (!it) return;
+    const i = cfItems.indexOf(it);
+    if (i === cfIdx) openLb(it.querySelector('img'));
+    else { cfIdx = i; cfRender(); cfAuto(); }
+  });
+  cfStage.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') clearInterval(cfTimer); });
+  cfStage.addEventListener('pointerleave', cfAuto);
+
+  function openLb(img) {
+    lb.querySelector('img').src = img.src; lb.querySelector('img').alt = img.alt;
+    lb.hidden = false; requestAnimationFrame(() => lb.classList.add('open'));
+  }
+  function closeLb() { lb.classList.remove('open'); setTimeout(() => lb.hidden = true, 350); }
+  lb.addEventListener('click', closeLb);
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !lb.hidden) closeLb(); });
+  cfRender(); cfAuto();
 
   function hideLoader() { setTimeout(() => $('#loader').classList.add('done'), 450); }
 
