@@ -337,4 +337,5 @@ footer{background:#221a0b;color:#e8dab0}
 
 /* بانر عريض (خلفية شفافة) */
 .promo-banner{margin-block:34px 10px}
-.promo-frame img{display:block;width:100%;height:auto;filter:drop-shadow(0 14px 22px rgba(60,40,0,.18))}
+.promo-frame img{display:block;width:100%;height:auto}
+[data-theme="light"] .promo-frame img{mix-blend-mode:multiply}
